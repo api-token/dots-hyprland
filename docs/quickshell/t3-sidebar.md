@@ -3,7 +3,8 @@
 Status: **phases 1–3 done**: the bridge and the navigator work against the live server, and the old
 tabs are deleted. Branch `t3-integration`. Paths are relative to
 `dots/.config/quickshell/ii/` unless they start with `t3code/` (the T3 Code clone at
-`~/git/t3code`, read at commit `567a105705`). Line numbers drift; re-read before editing.
+`~/git/t3code`, read at commit `567a105705`). The list rules were last matched to upstream
+`pingdotgg/t3code` at `21a757d` (2026-12-28). Line numbers drift; re-read before editing.
 
 ## Decisions (from the user)
 
@@ -16,7 +17,8 @@ tabs are deleted. Branch `t3-integration`. Paths are relative to
 ## Out of scope
 
 Waffle family (it maps `sidebarLeftOpen` to its own action center,
-`modules/waffle/actionCenter/WaffleActionCenter.qml`), write actions (pin/archive/rename/snooze),
+`modules/waffle/actionCenter/WaffleActionCenter.qml`), write actions (pin/archive/rename/snooze,
+and editing or starting a thread in a group),
 search, drag-reorder, guest sharing, and an embedded web view. Multiple machines were added later;
 see [Other machines](#other-machines).
 
@@ -37,7 +39,8 @@ see [Other machines](#other-machines).
     refresh (`t3code/apps/server/src/ws.ts`, `loadProjectMetadataSnapshot`). It must not clear the
     thread list. One arrives right after the first snapshot.
   - Threads include subagent children (562 of 1019 live). The web sidebar hides
-    `lineage.relationshipToParent == "subagent"` and `lineage.sideChat` (`isListedThreadLineage`).
+    `lineage.relationshipToParent == "subagent"`, `lineage.sideChat` and `lineage.workflowStep`
+    (`isListedThreadLineage`).
   - Projects use `title` and `workspaceRoot`, not `name`/`root`.
   - The live snapshot is ~2.6 MB; filtered bridge output is ~180 KB.
 - **Auth:** needs scope `orchestration:read`. Issue a token once, by hand:
@@ -75,31 +78,63 @@ of QML and can be run by hand for debugging.
 - Reconnects with backoff.
 - Prints one JSON line per change. The line types are listed at the top of the script:
   `state`, `snapshot`, `projects`, `project`, `thread`, `removed`.
-- Fields it reads: thread `id, projectId, title, lineage, deletedAt, status, activityRunStatus,
-  blockedOnThreadWait, pendingRuntimeRequest, pendingGuestMessageCount, lastErrorClass, pinnedAt,
-  settledAt, snoozedUntil, lastVisitedAt, latestRunCompletedAt, updatedAt, branch, pinOrderKey,
-  activeOrderKey`; project `id, title, workspaceRoot`.
-- It derives each thread's `status` (approval / input / request / waiting / working / limited /
-  failed / ready, after `resolveSidebarThreadStatus` in `Sidebar.logic.ts`) and `section`
-  (snoozed / settled / pinned / active), so QML does no protocol logic.
+- Keeps every machine's raw threads and, at most every 150 ms, lays them all out with
+  `layoutThreads()` and sends only the rows that changed. It also does so every 30 s, because
+  snoozes end by the clock.
+- Fields it reads: for threads, those used in `t3-threads.mjs`; for projects, `id, title,
+  workspaceRoot`.
 - `state.error` is one of `no-token`, `unauthorized`, `offline`, `protocol`, or `ticket <status>`.
+
+**List rules (`scripts/t3/t3-threads.mjs`).** `layoutThreads(machines)` is a pure function that
+decides which threads are listed, and each one's `status`, `section` and `sortKey`, so QML does no
+protocol logic. It ports the rules in `t3code/packages/client-runtime/src/state/` (the files are
+listed at its top) with T3's Working shelf on. It sees all machines at once because groups span them.
+- `status`: approval / input / action / request / preparing / working / waiting / limited / failed /
+  ready, plus `unseen` (finished since last opened). Requests from subagents and side chats show on
+  the thread above them. A failure the user has opened since reads as ready.
+- `section`: snoozed / settled / pinned / working / active. A new request or failure ends a snooze.
+- `sortKey`: an ascending string. Active threads go to the top when they return from Working, unless
+  dragged since.
+- Threads moved to another machine are listed only where they continue.
+- Not ported: hiding tasks delegated to a linked machine under their parent (they stay listed), the
+  2 s grace before a thread leaves Working, and T3's `threadGroupsEnabled` server setting (the feed
+  doesn't carry it).
+
+**Thread groups.** A thread's `group` is `{ id, name, icon? }`; threads sharing an `id` are one group,
+across projects and machines.
+- Grouped threads never move to Working, so a group stays in one place while its threads run.
+- One pinned thread puts the whole group in Pinned, except its snoozed and settled threads. So a
+  group can show in several sections, with a heading in each.
+- A group sits at its first-created thread's place and lists its threads oldest first. Groups come
+  before loose threads, except in Pinned and Settled.
+- Folded state is in `Persistent.states.sidebar.t3.toggledGroups`, as T3 stores it: the groups
+  toggled away from the default (open, but folded in Snoozed and Settled). It is not synced with T3,
+  which keeps its own in the app's local storage.
+- Icons are an emoji, a monogram or a Lucide name. The shell has no Lucide font, so
+  `T3GroupIcon.qml` maps common names to Material Symbols and shows a folder for the rest.
+
+**Checking against T3's code.** The port was compared with T3's own `partitionThreadList` and
+`resolveThreadListRowStatus` on both machines' live snapshots and on randomised copies of them:
+sections, order and statuses were the same, apart from the order of threads that wake at the same
+moment. T3's TypeScript runs under Node's type stripping with a resolve hook for `@t3tools/*`.
 
 **`services/T3.qml` (singleton).**
 - Runs the bridge with `Process` + `SplitParser`, following the pattern in `services/Network.qml`.
 - Keeps stable per-thread objects keyed by id, like Network's `WifiAccessPoint` handling.
-- Exposes `online`, `error`, sorted `threads`, `attentionCount` (threads that need approval or
-  input), `openThread(id)`, `newThread(projectId)` and `launch()`.
+- `refresh()` sorts each section by `sortKey` and publishes `rows` per section: `T3Thread`, or a
+  `T3Group` holding its threads. Groups are kept stable per section and id, like threads.
+- Exposes `online`, `error`, `threads`, `rows`, `attentionCount` (threads that need the user),
+  `openThread(thread)`, `newThread(projectId)` and `launch()`.
 
 **UI.** Rewrite `modules/ii/sidebarLeft/SidebarLeftContent.qml`, keeping its filename and
 `scopeRoot` property so `SidebarLeft.qml` (window, focus grab, extend, pin, detach) stays untouched.
 - Content:
   - Header with a "new thread" button.
-  - Sectioned thread list, matching T3's sidebar with its Working shelf on: Pinned / Waiting / Working
-    / Snoozed, then Settled collapsed (first 30). Waiting and Working split the unpinned active
-    threads (T3's unlabeled main list and its Working shelf); a thread is Working when its status
-    is `working` or `waiting` (running but blocked on another thread), after `isThreadWorking` in
-    `t3code/packages/client-runtime/src/state/threadInbox.ts`. Threads needing approval or input
-    stay in Waiting.
+  - Sectioned thread list, matching T3's sidebar with its Working shelf on: Pinned / Active / Working
+    / Snoozed, then Settled collapsed (first 30). Active is T3's unlabeled main list. It was labeled
+    Waiting until groups arrived, which stay there while their threads work.
+  - A group is a heading (`T3ThreadGroup.qml`) over its rows, on the group's color. The heading shows
+    the thread count, the shared wake date in Snoozed, and the most urgent status while folded.
   - "New thread" opens an inline project picker (most recently active first).
   - Rows show the title, project name, a status icon, and the relative time.
   - Offline or setup state: either "T3 isn't running, Launch", or "No token, run `<cmd>`".
@@ -138,16 +173,18 @@ machines (T3 merges those in the client). So the bridge connects to each machine
 **QML notes.** `T3.*Threads` are `var` arrays, not `list<T3Thread>`: `ScriptModel.values` rejects a
 `QQmlListReference`. `T3.threads` is a plain array plus a `threadIndex` map, mutated in place. The
 section lists, `attentionCount` and `recentProjects` are assigned by `refresh()` on a 150 ms debounce,
-never computed in bindings. A binding over every thread re-ran for each thread in a snapshot, which is
+never computed in bindings. Removed threads are destroyed there too, once no list holds them. A binding over every thread re-ran for each thread in a snapshot, which is
 O(n²) and froze the whole shell (bar included) for seconds. Also, `Date.parse("")` costs ~1 ms in QML's
-JS engine, so `T3Thread.ms()` skips null timestamps, and `Object.fromEntries` doesn't exist there. The
+JS engine, so the bridge sends times as numbers, and `Object.fromEntries` doesn't exist there. The
 bridge process starts with the bar (the bar button reads `T3.attentionCount`).
 
 **Testing without reloading the live shell.** Make a temp dir that symlinks every entry of
 `dots/.config/quickshell/ii/` except `shell.qml`, add a `shell.qml` with a `FloatingWindow` holding
 `SidebarLeftContent { scopeRoot: QtObject { property bool pin: true; property bool detach: false } }`,
 and run `qs -p <dir>/shell.qml`. It needs the `shapes` submodule initialized, and `Directories` wipes
-the shell's cache dirs on start.
+the shell's cache dirs on start, so point `XDG_CONFIG_HOME`, `XDG_STATE_HOME` and `XDG_CACHE_HOME` at
+temp dirs. To keep it off the desktop, run it in `kwin_wayland --virtual --socket <name>` under
+`dbus-run-session` and save the panel with `grabToImage()`.
 
 ## Touch set
 
@@ -184,6 +221,10 @@ Keep `policies.weeb`: wallpaper features still use it. `policies.ai` loses its o
    migrates them, and they are ignored.
 4. **Docs (done with each phase).** `panels-ii.md`, `services.md`, `settings-app.md`,
    `config-and-common.md`, `architecture.md`, `distros.md`, `setup-and-install.md`.
+
+5. **Thread groups (done, 2026-12-28).** `t3-threads.mjs`, `T3Group.qml`, `T3ThreadGroup.qml`,
+   `T3GroupIcon.qml` and `T3StatusIcon.qml`, and the list rules brought up to date with
+   `0.1.19-nightly`.
 
 ## Open / unverified
 

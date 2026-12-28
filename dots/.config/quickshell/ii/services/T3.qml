@@ -56,38 +56,81 @@ Singleton {
     // Ticks for relative times.
     property real now: Date.now()
 
-    // Published by refresh(), debounced after any change.
+    // Published by refresh(), debounced after any change. Threads are in the order T3 lists them.
     property var pinnedThreads: []
-    property var activeThreads: [] // shown as "Waiting"
+    property var activeThreads: []
     property var workingThreads: []
     property var snoozedThreads: []
     property var settledThreads: []
+    // Section -> what the panel lists: T3Thread, or T3Group for a group's threads.
+    property var rows: ({})
+    readonly property int settledLimit: 30 // threads in rows.settled
     property int attentionCount: 0
     // This machine's projects, most recently active first, for the "new thread" picker.
     property var recentProjects: []
 
-    // Sections match T3's sidebar: unpinned active threads split into Waiting (on you) and Working.
+    property var groupIndex: ({}) // "section:groupId" -> T3Group
+    property var removedThreads: [] // destroyed once no published list holds them
+
+    // The bridge decides each thread's section and sort key (T3's own rules).
     function refresh() {
         const by = { pinned: [], active: [], working: [], snoozed: [], settled: [] };
         const latest = {};
         let attention = 0;
         for (const t of root.threads) {
-            by[t.section === "active" && t.isWorking ? "working" : t.section]?.push(t);
+            by[t.section]?.push(t);
             if (t.needsAttention && t.section !== "settled") attention++;
-            if (t.machine === "local") latest[t.projectId] = Math.max(latest[t.projectId] ?? 0, t.updatedAt);
+            if (t.machine === "local") latest[t.projectId] = Math.max(latest[t.projectId] ?? 0, t.activityAt);
         }
-        const order = (a, b) => {
-            if (a.orderKey && b.orderKey && a.orderKey !== b.orderKey)
-                return a.orderKey < b.orderKey ? -1 : 1;
-            return b.updatedAt - a.updatedAt;
-        };
-        root.pinnedThreads = by.pinned.sort(order);
-        root.activeThreads = by.active.sort(order);
-        root.workingThreads = by.working.sort(order);
-        root.snoozedThreads = by.snoozed.sort(order);
-        root.settledThreads = by.settled.sort(order);
+        const rows = {};
+        const groups = {};
+        for (const section in by) {
+            by[section].sort((a, b) => a.sortKey < b.sortKey ? -1 : a.sortKey > b.sortKey ? 1 : a.threadId < b.threadId ? -1 : 1);
+            const shown = section === "settled" ? by.settled.slice(0, root.settledLimit) : by[section];
+            rows[section] = root.arrange(section, shown, groups);
+        }
+        const cutOff = new Set(by.settled.slice(root.settledLimit).map(t => t.group?.id));
+        for (const key in groups) groups[key].partial = groups[key].section === "settled" && cutOff.has(groups[key].groupId);
+        root.rows = rows;
+        root.pinnedThreads = by.pinned;
+        root.activeThreads = by.active;
+        root.workingThreads = by.working;
+        root.snoozedThreads = by.snoozed;
+        root.settledThreads = by.settled;
         root.attentionCount = attention;
         root.recentProjects = Object.values(root.projects.local ?? {}).sort((a, b) => (latest[b.id] ?? 0) - (latest[a.id] ?? 0));
+
+        for (const key in root.groupIndex)
+            if (!groups[key]) root.groupIndex[key].destroy();
+        root.groupIndex = groups;
+        for (const t of root.removedThreads) t.destroy();
+        root.removedThreads = [];
+    }
+
+    // Gathers each group's threads into one row at its first thread's place. As in T3, groups list
+    // before loose threads, except in Pinned and Settled, which keep their order.
+    function arrange(section, threads, groups) {
+        const rows = [];
+        const members = {};
+        for (const t of threads) {
+            if (!t.group) {
+                rows.push(t);
+                continue;
+            }
+            const key = `${section}:${t.group.id}`;
+            if (members[key]) {
+                members[key].push(t);
+                continue;
+            }
+            members[key] = [t];
+            groups[key] = root.groupIndex[key] ?? groupComp.createObject(root, { section, groupId: t.group.id });
+            groups[key].name = t.group.name;
+            groups[key].icon = t.group.icon;
+            rows.push(groups[key]);
+        }
+        for (const key in members) groups[key].members = members[key];
+        if (section === "pinned" || section === "settled") return rows;
+        return [...rows.filter(r => r.isGroup), ...rows.filter(r => !r.isGroup)];
     }
 
     function projectName(machine, projectId) {
@@ -132,7 +175,7 @@ Singleton {
         root.threads = root.threads.filter(t => {
             if (!predicate(t)) return true;
             delete root.threadIndex[`${t.machine}|${t.threadId}`];
-            t.destroy();
+            root.removedThreads.push(t);
             return false;
         });
     }
@@ -192,6 +235,11 @@ Singleton {
     Component {
         id: threadComp
         T3Thread {}
+    }
+
+    Component {
+        id: groupComp
+        T3Group {}
     }
 
     Timer {

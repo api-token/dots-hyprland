@@ -16,7 +16,6 @@ Item {
 
     property bool pickingProject: false
     property bool showSettled: false
-    readonly property int settledLimit: 30
     readonly property bool hasOpenThreads: T3.pinnedThreads.length + T3.activeThreads.length + T3.workingThreads.length + T3.snoozedThreads.length > 0
 
 
@@ -45,8 +44,8 @@ Item {
     component ThreadSection: ColumnLayout {
         id: section
         property string title
-        property var threads: []
-        property int limit: -1
+        property var threads: [] // for the count
+        property var rows: [] // T3Thread and T3Group
         Layout.fillWidth: true
         visible: threads.length > 0
         spacing: 2
@@ -56,13 +55,27 @@ Item {
         }
         Repeater {
             model: ScriptModel {
-                values: section.limit < 0 ? section.threads : section.threads.slice(0, section.limit)
+                values: section.rows ?? []
             }
-            delegate: T3ThreadRow {
+            delegate: Loader {
+                id: rowLoader
                 required property var modelData
-                thread: modelData
                 Layout.fillWidth: true
-                onOpened: root.afterHandoff()
+                sourceComponent: modelData.isGroup ? groupRow : threadRow
+                Component {
+                    id: groupRow
+                    T3ThreadGroup {
+                        group: rowLoader.modelData
+                        onOpened: root.afterHandoff()
+                    }
+                }
+                Component {
+                    id: threadRow
+                    T3ThreadRow {
+                        thread: rowLoader.modelData
+                        onOpened: root.afterHandoff()
+                    }
+                }
             }
         }
     }
@@ -257,18 +270,22 @@ Item {
                         ThreadSection {
                             title: Translation.tr("Pinned")
                             threads: T3.pinnedThreads
+                            rows: T3.rows.pinned
                         }
                         ThreadSection {
-                            title: Translation.tr("Waiting")
+                            title: Translation.tr("Active")
                             threads: T3.activeThreads
+                            rows: T3.rows.active
                         }
                         ThreadSection {
                             title: Translation.tr("Working")
                             threads: T3.workingThreads
+                            rows: T3.rows.working
                         }
                         ThreadSection {
                             title: Translation.tr("Snoozed")
                             threads: T3.snoozedThreads
+                            rows: T3.rows.snoozed
                         }
                         StyledText {
                             visible: !root.hasOpenThreads
@@ -309,8 +326,8 @@ Item {
                         }
                         ThreadSection {
                             visible: root.showSettled
-                            threads: root.showSettled ? T3.settledThreads : []
-                            limit: root.settledLimit
+                            threads: T3.settledThreads
+                            rows: root.showSettled ? T3.rows.settled : []
                         }
                     }
                 }

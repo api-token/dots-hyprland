@@ -9,12 +9,15 @@
 //   {"type":"projects","machine","projects":[Project]}                       updates those projects only
 //   {"type":"project","machine","project":Project} | {"type":"thread","machine","thread":Thread}
 //   {"type":"removed","machine","kind":"project"|"thread","id"}
+// Thread is what layoutThreads() in t3-threads.mjs returns. "thread" lines are sent only for threads
+// whose row changed, which can be on another machine than the one that sent the update.
 //
-// The feed is T3's internal API and changes often, so read only the fields used below.
+// The feed is T3's internal API and changes often, so read only the fields used here and there.
 
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
+import { layoutThreads } from "./t3-threads.mjs";
 
 const home = os.homedir();
 const arg = (name, fallback) => {
@@ -32,6 +35,10 @@ try {
 }
 const PROTOCOL = "2";
 const PING_MS = 20_000;
+// Running threads stream updates, so wait this long to lay out several at once.
+const PUBLISH_MS = 150;
+// Snoozes end by the clock, without an event.
+const CLOCK_MS = 30_000;
 
 // Exit quietly when the reader (Quickshell) goes away.
 process.stdout.on("error", () => process.exit(0));
@@ -39,40 +46,36 @@ const emit = (obj) => process.stdout.write(JSON.stringify(obj) + "\n");
 
 const project = (p) => ({ id: p.id, name: p.title ?? p.name ?? "", root: p.workspaceRoot ?? null });
 
-const listed = (t) =>
-    !t.deletedAt && t.lineage?.relationshipToParent !== "subagent" && t.lineage?.sideChat !== true;
+const machines = [];
+let publishTimer = null;
 
-const WORKING = ["preparing", "queued", "starting", "running", "waiting"];
-// Mirrors resolveSidebarThreadStatus in t3code/apps/web/src/components/Sidebar.logic.ts.
-function status(t) {
-    const req = t.pendingRuntimeRequest;
-    if (req && req.blocking !== false) return req.kind === "user_input" ? "input" : "approval";
-    if ((t.pendingGuestMessageCount ?? 0) > 0) return "request";
-    if (WORKING.includes(t.activityRunStatus)) return t.blockedOnThreadWait ? "waiting" : "working";
-    if (t.status === "failed") return t.lastErrorClass === "usage_limit" ? "limited" : "failed";
-    return "ready";
+// Lays out all machines and sends the threads whose row changed.
+function publish() {
+    clearTimeout(publishTimer);
+    publishTimer = null;
+    const layout = layoutThreads(machines);
+    for (const m of machines) {
+        if (!m.threads.size && !m.sent.size && !m.newSnapshot) continue;
+        const next = new Map();
+        const changed = [];
+        for (const [id, thread] of layout.get(m.key)) {
+            const json = JSON.stringify(thread);
+            next.set(id, json);
+            if (m.sent.get(id) !== json) changed.push(thread);
+        }
+        const removed = [...m.sent.keys()].filter((id) => !next.has(id));
+        m.sent = next;
+        if (m.newSnapshot) {
+            emit({ machine: m.key, type: "snapshot", projects: m.newSnapshot, threads: [...layout.get(m.key).values()] });
+            m.newSnapshot = null;
+            continue;
+        }
+        for (const thread of changed) emit({ machine: m.key, type: "thread", thread });
+        for (const id of removed) emit({ machine: m.key, type: "removed", kind: "thread", id });
+    }
 }
 
-function section(t) {
-    if (t.snoozedUntil && Date.parse(t.snoozedUntil) > Date.now()) return "snoozed";
-    if (t.settledAt) return "settled";
-    if (t.pinnedAt) return "pinned";
-    return "active";
-}
-
-const thread = (t) => ({
-    id: t.id,
-    projectId: t.projectId,
-    title: t.title ?? "",
-    status: status(t),
-    section: section(t),
-    branch: t.branch ?? null,
-    updatedAt: t.updatedAt ?? null,
-    lastVisitedAt: t.lastVisitedAt ?? null,
-    latestRunCompletedAt: t.latestRunCompletedAt ?? null,
-    pinOrderKey: t.pinOrderKey ?? null,
-    activeOrderKey: t.activeOrderKey ?? null,
-});
+const schedulePublish = () => (publishTimer ??= setTimeout(publish, PUBLISH_MS));
 
 // The local origin comes from the desktop app's runtime file, so it follows port changes.
 function localOrigin() {
@@ -99,8 +102,8 @@ function readToken(file) {
     }
 }
 
-function handleItem(machine, item) {
-    const out = (obj) => emit({ machine, ...obj });
+function handleItem(m, item) {
+    const out = (obj) => emit({ machine: m.key, ...obj });
     switch (item.kind) {
         case "snapshot": {
             const s = item.snapshot;
@@ -108,23 +111,26 @@ function handleItem(machine, item) {
             // Project-metadata refreshes arrive as snapshots with no threads.
             if (item.resolvedRepositoryIdentityRoots && !s.threads?.length && !s.archivedThreads?.length)
                 return out({ type: "projects", projects });
-            return out({ type: "snapshot", projects, threads: (s.threads ?? []).filter(listed).map(thread) });
+            m.threads = new Map((s.threads ?? []).map((t) => [t.id, t]));
+            m.newSnapshot = projects;
+            return publish();
         }
         case "project.updated":
             return out({ type: "project", project: project(item.project) });
         case "project.removed":
             return out({ type: "removed", kind: "project", id: item.projectId });
         case "thread.updated":
-            if (item.location === "active" && listed(item.thread))
-                return out({ type: "thread", thread: thread(item.thread) });
-            return out({ type: "removed", kind: "thread", id: item.thread.id });
+            if (item.location === "active") m.threads.set(item.thread.id, item.thread);
+            else m.threads.delete(item.thread.id);
+            return schedulePublish();
         case "thread.removed":
-            return out({ type: "removed", kind: "thread", id: item.threadId });
+            m.threads.delete(item.threadId);
+            return schedulePublish();
         // "synchronized" and unknown kinds are ignored.
     }
 }
 
-// One connection attempt; resolves when it ends. `m` is {key, origin(), tokenFile, label, lastState}.
+// One connection attempt; resolves when it ends. `m` comes from addMachine().
 async function connect(m) {
     const state = (online, error = null) => {
         const key = `${online}|${error}|${m.environmentId}|${m.label}`;
@@ -191,7 +197,7 @@ async function connect(m) {
                     // Ack first or the server stops sending.
                     send({ _tag: "Ack", requestId: msg.requestId });
                     state(true);
-                    for (const v of msg.values ?? []) handleItem(m.key, v);
+                    for (const v of msg.values ?? []) handleItem(m, v);
                     return;
                 case "Exit":
                 case "Defect":
@@ -207,6 +213,11 @@ async function connect(m) {
         };
     });
     state(false, "offline");
+    // The reader drops an offline machine's threads. Groups on other machines may change with them.
+    m.threads = new Map();
+    m.sent = new Map();
+    m.newSnapshot = null;
+    schedulePublish();
 }
 
 async function run(m) {
@@ -220,17 +231,28 @@ async function run(m) {
     }
 }
 
-const machines = [{ key: "local", origin: localOrigin, tokenFile, label: os.hostname() }];
+function addMachine(key, origin, tokenFile, label) {
+    machines.push({
+        key,
+        origin,
+        tokenFile,
+        label,
+        environmentId: null,
+        lastState: "",
+        threads: new Map(), // id -> thread as T3 sends it, subagents included
+        sent: new Map(), // id -> JSON of the row last sent
+        newSnapshot: null, // projects of a snapshot not sent yet
+    });
+}
+
+addMachine("local", localOrigin, tokenFile, os.hostname());
 for (const r of Array.isArray(remotes) ? remotes : []) {
     if (!r?.url || !r?.tokenFile) {
         process.stderr.write(`t3-bridge: remote needs url and tokenFile: ${JSON.stringify(r)}\n`);
         continue;
     }
     const origin = r.url.replace(/\/+$/, "");
-    machines.push({ key: r.url, origin: () => origin, tokenFile: r.tokenFile, label: new URL(origin).hostname });
+    addMachine(r.url, () => origin, r.tokenFile, new URL(origin).hostname);
 }
-for (const m of machines) {
-    m.environmentId = null;
-    m.lastState = "";
-    run(m);
-}
+for (const m of machines) run(m);
+setInterval(publish, CLOCK_MS);

@@ -187,7 +187,7 @@ Python scripts run in the uv venv at `$ILLOGICAL_IMPULSE_VIRTUAL_ENV` (default `
 | `thumbnails/` | `thumbgen.py` via `thumbgen-venv.sh`, or `generate-thumbnails-magick.sh` (ImageMagick) — freedesktop thumbnails for `services/Wallpapers.qml`. |
 | `keyring/` | `try_lookup.sh` (`services/KeyringStorage.qml`), `unlock.sh` (`LockScreen.qml`, unlocks the keyring with the lock password), `is_unlocked.sh` (used by the other two). |
 | `ai/` | `gemini-translate.sh` (above), `gemini-categorize-wallpaper.sh` (switchwall). |
-| `t3/` | `t3-sidebar-bridge.mjs` (Node; run by `services/T3.qml`, see [t3-sidebar.md](t3-sidebar.md)). |
+| `t3/` | `t3-sidebar-bridge.mjs` (Node; run by `services/T3.qml`) and the list rules it imports, `t3-threads.mjs`; see [t3-sidebar.md](t3-sidebar.md)). |
 | `hyprland/hyprconfigurator.py` | Reads/writes Hyprland options for `services/HyprlandConfig.qml`. |
 | `videos/record.sh` | Screen recording (`Directories.recordScriptPath`; also bound directly in `keybinds.lua:88-92`). |
 | `musicRecognition/recognize-music.sh` | `services/SongRec.qml`. |
