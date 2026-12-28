@@ -343,10 +343,11 @@ Left drawer: a read-only **T3 Code navigator** ([t3-sidebar.md](t3-sidebar.md)).
   FloatingWindow, so state survives); Ctrl+P **pin** (sets `exclusiveZone` to sidebar width; uses a
   hyprctl cursor-move workaround).
 - Content (`SidebarLeftContent.qml`, data from the `T3` service): header with "new thread" (opens a
-  picker of this machine's projects, then `t3 app <root>`) and "open T3 Code"; thread sections Pinned / Waiting /
+  picker of this machine's projects, then `t3 app <root>`) and "open T3 Code"; thread sections Pinned / Active /
   Working / Snoozed, and Settled collapsed (first 30), as in T3's own sidebar, merged across this
   machine and `sidebar.t3.remotes`. Rows are `T3ThreadRow.qml` (status icon, title, machine label
-  for remote threads, project, relative time). A remote that isn't connected gets a one-line notice
+  for remote threads, project, relative time); thread groups are `T3ThreadGroup.qml`, a folding heading over those rows
+  (fold state in `Persistent.states.sidebar.t3.toggledGroups`). A remote that isn't connected gets a one-line notice
   above the list (with a copy-token-command button when it needs a token). Clicking a row opens it in the T3 window via `t3code://` and closes the drawer
   unless it is pinned or detached. When T3 is unreachable it shows a setup/offline state keyed on
   `T3.error` (copy-token-command, launch button).

@@ -67,6 +67,10 @@ Singleton {
                     property bool collapsed: false
                     property int tab: 0
                 }
+                property JsonObject t3: JsonObject {
+                    // Thread groups expanded or collapsed away from their default, see T3Group.qml
+                    property list<string> toggledGroups: []
+                }
             }
 
             property JsonObject idle: JsonObject {

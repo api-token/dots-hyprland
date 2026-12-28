@@ -103,7 +103,7 @@ All `readonly`/plain string properties (`modules/common/Directories.qml`).
 ## Persistent.qml
 
 - File: `${Directories.state}/states.json` → `~/.local/state/quickshell/states.json`. Same FileView+JsonAdapter pattern as Config (100 ms debounce, `watchChanges`, creates the file if missing). Access via `Persistent.states.*`, check `Persistent.ready`.
-- Keys: `hyprlandInstanceSignature`, `cheatsheet.tabIndex`, `sidebar.bottomGroup.{collapsed,tab}`, `idle.inhibit`, `overlay.open` (list) and per-overlay-widget geometry `{pinned,clickthrough,x,y,width,height[,tabIndex]}` for crosshair/floatingImage/fpsLimiter/recorder/resources/volumeMixer/notes, `timer.pomodoro.*`, `timer.stopwatch.*`.
+- Keys: `hyprlandInstanceSignature`, `cheatsheet.tabIndex`, `sidebar.bottomGroup.{collapsed,tab}`, `sidebar.t3.toggledGroups`, `idle.inhibit`, `overlay.open` (list) and per-overlay-widget geometry `{pinned,clickthrough,x,y,width,height[,tabIndex]}` for crosshair/floatingImage/fpsLimiter/recorder/resources/volumeMixer/notes, `timer.pomodoro.*`, `timer.stopwatch.*`.
 - `isNewHyprlandInstance` (`:16`): compares the stored signature with `$HYPRLAND_INSTANCE_SIGNATURE` on load; used to restore state only within one Hyprland session (`services/Idle.qml:19`) and to auto-lock on login (`LockScreen.qml:135`).
 - Use for UI state that should survive a shell restart but isn't a user preference (tab indexes, window positions).
 
