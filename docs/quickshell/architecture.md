@@ -124,7 +124,7 @@ Handlers only exist while the declaring component is loaded, so most targets are
 | `screenTranslator` | `translate()` | `modules/ii/screenTranslator/ScreenTranslator.qml:43` (both) |
 | `wallpaperSelector` | `toggle()`, `random()` | `modules/ii/wallpaperSelector/WallpaperSelector.qml:73` (both) |
 
-Hyprland also calls `qs -c $qsConfig ipc call brightness increment|decrement` (`keybinds.lua:40-42`, with `brightnessctl` fallback) and uses `qs ... ipc call TEST_ALIVE || <script>` as a "is the shell running" probe (`keybinds.lua:10,55,88,90`). `TEST_ALIVE` is not a target defined anywhere in the repo; the probe depends on how `qs ipc call` exits for an unknown target vs no running instance (unverified).
+Hyprland also calls `qs -c $qsConfig ipc call search toggle` on Super release (`keybinds.lua:12`, with a `fuzzel` fallback) and `… ipc call brightness increment|decrement` (`keybinds.lua:40-42`, with `brightnessctl` fallback), and uses `qs ... ipc call TEST_ALIVE || <script>` as a "is the shell running" probe (`keybinds.lua:10,55,88,90`). `TEST_ALIVE` is not a target defined anywhere in the repo; the probe depends on how `qs ipc call` exits for an unknown target vs no running instance (unverified).
 
 ### GlobalShortcut names (`quickshell:<name>`)
 
@@ -136,7 +136,7 @@ Hyprland also calls `qs -c $qsConfig ipc call brightness increment|decrement` (`
 | `toggleLightDark` | `services/MaterialThemeLoader.qml:81` | `CTRL+SUPER+SHIFT+D` |
 | `lock`, `lockFocus` | `modules/common/panels/lock/LockScreen.qml:114,123` | via `hypridle.conf` |
 | `barToggle`, `barOpen`, `barClose` | ii `Bar.qml:234-252`, `VerticalBar.qml:228-246`; waffle `WaffleBar.qml:62-80` | `barToggle`: `SUPER+J` |
-| `searchToggle`, `searchToggleRelease`, `searchToggleReleaseInterrupt`, `overviewClipboardToggle`, `overviewEmojiToggle` | ii `Overview.qml:149-206`; waffle `WaffleStartMenu.qml:103-145` | `searchToggleRelease`: `SUPER+SUPER_L/R`; clipboard `SUPER+V`; emoji `SUPER+Period` |
+| `searchToggle`, `searchToggleRelease`, `searchToggleReleaseInterrupt`, `overviewClipboardToggle`, `overviewEmojiToggle` | ii `Overview.qml:149-206`; waffle `WaffleStartMenu.qml:103-145` | `searchToggle*`: none (a Super tap calls IPC `search toggle`, `keybinds.lua:12`); clipboard `SUPER+V`; emoji `SUPER+Period` |
 | `overviewWorkspacesToggle` | ii `Overview.qml:165`; waffle `WaffleTaskView.qml:102` | `SUPER+Tab`, also `general.lua:28,35` (gestures) |
 | `overviewWorkspacesClose` | ii `Overview.qml:157` | no |
 | `sidebarLeftToggle` | ii `SidebarLeft.qml:219`; waffle `WaffleActionCenter.qml:81` | `SUPER+A`, `SUPER+B`, `SUPER+O` |
@@ -183,7 +183,7 @@ Python scripts run in the uv venv at `$ILLOGICAL_IMPULSE_VIRTUAL_ENV` (default `
 | Dir | Contents / caller |
 |---|---|
 | `colors/` | `switchwall.sh` (wallpaper + theme pipeline: matugen, `generate_colors_material.py`, `applycolor.sh`, kde-material-you-colors, `code/material-code-set-color.sh`, optional `../ai/gemini-categorize-wallpaper.sh`, `scheme_for_image.py`). Path in `Directories.wallpaperSwitchScriptPath`. `random/` (konachan/osu random wallpaper, used by `welcome.qml`, `services/LauncherSearch.qml`, `modules/settings/QuickConfig.qml`), `terminal/` (terminal scheme templates). Output colors land in `~/.local/state/quickshell/user/generated/colors.json`, read by `services/MaterialThemeLoader.qml`. Theming pipeline: [../dotfiles-and-theming.md](../dotfiles-and-theming.md). |
-| `images/` | `find_regions.py` (region selector, `modules/ii/regionSelector/RegionSelection.qml`), `least_busy_region.py` (background widget placement, `modules/ii/background/widgets/AbstractBackgroundWidget.qml`), `text_color.py` (screen translator overlay). Each via `*-venv.sh`. |
+| `images/` | `find_regions.py` (region selector, `modules/ii/regionSelector/RegionSelection.qml`), `least_busy_region.py` (background widget placement, `modules/ii/background/widgets/AbstractBackgroundWidget.qml`), `text_color.py` (screen translator overlay), each via `*-venv.sh`. `lens-search.sh <image>` (`modules/common/utils/ScreenshotAction.qml`, Hyprland's `snip_to_search.sh`) opens a temporary page in the default browser that posts the image to Google Lens. |
 | `thumbnails/` | `thumbgen.py` via `thumbgen-venv.sh`, or `generate-thumbnails-magick.sh` (ImageMagick) — freedesktop thumbnails for `services/Wallpapers.qml`. |
 | `keyring/` | `try_lookup.sh` (`services/KeyringStorage.qml`), `unlock.sh` (`LockScreen.qml`, unlocks the keyring with the lock password), `is_unlocked.sh` (used by the other two). |
 | `ai/` | `gemini-translate.sh` (above), `gemini-categorize-wallpaper.sh` (switchwall). |

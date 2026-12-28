@@ -92,7 +92,7 @@ Main categories, rather than an exhaustive shortcut list:
 
 There are two distinct shell protocols:
 
-- **Global shortcuts:** `hl.dsp.global("quickshell:overviewWorkspacesToggle")` activates a QML `GlobalShortcut { name: "overviewWorkspacesToggle" }`; it is not an IPC target name. `modules/ii/overview/Overview.qml:149` defines the search/overview shortcuts. `searchToggleRelease` handles press/release state inside QML (`:173`). Other owners include `modules/ii/sidebarLeft/SidebarLeft.qml:219`, `sidebarRight/SidebarRight.qml:86`, `regionSelector/RegionSelector.qml:93`, and common `panels/lock/LockScreen.qml:114`.
+- **Global shortcuts:** `hl.dsp.global("quickshell:overviewWorkspacesToggle")` activates a QML `GlobalShortcut { name: "overviewWorkspacesToggle" }`; it is not an IPC target name. `modules/ii/overview/Overview.qml:149` defines the search/overview shortcuts. `searchToggleRelease` handles press/release state inside QML (`:173`) but has no default bind: a Super tap uses a `release = true` bind that runs `qs … ipc call search toggle || pkill fuzzel || fuzzel` (`keybinds.lua:12`), so Hyprland itself skips it when another Super shortcut was used. Other owners include `modules/ii/sidebarLeft/SidebarLeft.qml:219`, `sidebarRight/SidebarRight.qml:86`, `regionSelector/RegionSelector.qml:93`, and common `panels/lock/LockScreen.qml:114`.
 - **Command IPC:** the prefix is `qs -c $qsConfig ipc call` (`keybinds.lua:9`). Brightness uses target `brightness` and functions `increment`/`decrement` (`services/Brightness.qml:248`); clipboard watchers call target `cliphistService`, function `update` (`services/Cliphist.qml:150`). Target/function names come from `IpcHandler`, not `GlobalShortcut.name`.
 
 The shell loads either the `ii` or `waffle` family (`dots/.config/quickshell/ii/shell.qml:45`). Some shortcut names are intentionally shared by the families; inspect the active family's implementation when changing behavior. Panel-family cycling is available as global `panelFamilyCycle` and IPC `panelFamily cycle` (`shell.qml:62`).
@@ -135,7 +135,7 @@ Scripts under `hyprland/scripts/`:
 | --- | --- |
 | `launch_first_available.sh:2` | For each command string, checks its first word via `command -v`, then `eval`s and backgrounds the first available candidate. App lists live in `variables.lua:9`. |
 | `fuzzel-emoji.sh:4` | Embedded emoji data after `### DATA ###`; Fuzzel selects; `type`, `copy`, or `both` use wtype/wl-copy. |
-| `snip_to_search.sh:2` | Grim + Slurp capture to `/tmp/image.png`, upload to `uguu.se`, open Google Lens URL, delete local capture. This sends the captured image off-machine. |
+| `snip_to_search.sh:2` | Grim + Slurp capture to a `mktemp` file, passed to the shell's `scripts/images/lens-search.sh` (from the installed `quickshell/ii`), then deleted. The browser uploads the image to Google Lens, so it leaves the machine. |
 | `start_geoclue_agent.sh:4` | Checks for an existing agent, then searches `/usr/libexec`, `/usr/lib`, user Nix profile and system Nix paths. |
 | `ai/primary-buffer-query.sh:13` | Reads up to 2000 characters of primary selection; chooses first detected Ollama model or `llama3.2`; POSTs to localhost:11434 `/api/generate`; displays notification. |
 | `ai/show-loaded-ollama-models.sh:73` | Matches running process model blobs against Ollama `/api/tags` and `/api/show`; JSON mode `-j`; adjacent license file is Apache-2.0. |

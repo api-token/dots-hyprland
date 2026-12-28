@@ -145,7 +145,7 @@ All `readonly`/plain string properties (`modules/common/Directories.qml`).
 
 | File | Purpose |
 |---|---|
-| `ScreenshotAction.qml` (singleton) | `getCommand(x, y, w, h, path, action, saveDir)` builds the shell command for region actions (copy/save/search/OCR/record). |
+| `ScreenshotAction.qml` (singleton) | `getCommand(x, y, w, h, path, action, saveDir)` builds the shell command for region actions (copy/save/search/OCR/record). Search uses `scripts/images/lens-search.sh` for Google Lens. |
 | `TempScreenshotProcess.qml` | `Process` that `grim`s a `required screen` into `Directories.screenshotTemp`. |
 | `ImageDownloaderProcess.qml` | `Process` downloading `sourceUrl` → `filePath` with configured user agent; `signal done(path, width, height)`. |
 | `MultiTurnProcess.qml` | Runs a sequence of commands/functions (`runSequence(seq)`). |

@@ -55,7 +55,7 @@ Each panel exposes three ways to drive it, all just flipping a `GlobalStates` fl
 | onScreenDisplay | `osdVolumeOpen` | `osdVolume`: trigger/hide/toggle | `osdVolumeTrigger`, `osdVolumeHide` | — (auto on volume/brightness change) |
 | onScreenKeyboard | `oskOpen` | `osk`: toggle/open/close | `oskToggle/Open/Close` | Super+K |
 | overlay | `overlayOpen` | `overlay`: toggle | `overlayToggle` | Super+G |
-| overview (+ search) | `overviewOpen` | `search`: toggle, workspacesToggle, open, close, toggleReleaseInterrupt, clipboardToggle, … | `searchToggle`, `searchToggleRelease`, `searchToggleReleaseInterrupt`, `overviewWorkspacesToggle`, `overviewWorkspacesClose`, `overviewClipboardToggle`, `overviewEmojiToggle` | Super (tap) → `searchToggleRelease`; Super+Tab; Super+V; Super+.; 4-finger swipe up/down (`general.lua:23-36`) |
+| overview (+ search) | `overviewOpen` | `search`: toggle, workspacesToggle, open, close, toggleReleaseInterrupt, clipboardToggle, … | `searchToggle`, `searchToggleRelease`, `searchToggleReleaseInterrupt`, `overviewWorkspacesToggle`, `overviewWorkspacesClose`, `overviewClipboardToggle`, `overviewEmojiToggle` | Super (tap) → IPC `search toggle`; Super+Tab; Super+V; Super+.; 4-finger swipe up/down (`general.lua:23-36`) |
 | regionSelector | `regionSelectorOpen` | `region`: screenshot, search, ocr, record, recordWithSound | `regionScreenshot`, `regionSearch`, `regionOcr`, `regionRecord`, `regionRecordWithSound` | Super+Shift+S/A/X; Super+Shift+R and Super+Alt+R both → `regionRecord`; `regionRecordWithSound` unbound |
 | screenTranslator | `screenTranslatorOpen` | `screenTranslator`: translate | `screenTranslate` | Super+Shift+T |
 | sessionScreen | `sessionOpen` | `session`: toggle/open/close | `sessionToggle/Open/Close` | Ctrl+Alt+Delete |
@@ -67,9 +67,9 @@ Each panel exposes three ways to drive it, all just flipping a `GlobalStates` fl
 Note: `Bar.qml` and `VerticalBar.qml` both declare IPC target `bar` and the same shortcuts; only
 one is loaded at a time (mutually exclusive `extraCondition`).
 
-Keybind fallbacks: several binds are doubled with `qsIsAlive || <fallback>` (e.g. Super tap →
+Keybind fallbacks: several binds are doubled with `qsIsAlive || <fallback>` (e.g. clipboard →
 fuzzel, region record → `scripts/videos/record.sh`) so they work when quickshell is dead
-(`keybinds.lua:12-15, 86-90`).
+(`keybinds.lua:63, 86-90`). Super tap is a single bind: `search toggle || fuzzel` (`:12-15`).
 
 ### Layer-shell namespaces
 
@@ -292,9 +292,11 @@ Combined launcher/search + workspace overview, `WlrLayer.Top`, full-screen ancho
 content column. `SearchWidget.qml`/`SearchBar.qml`/`SearchItem.qml` use `LauncherSearch`
 (query/results) with prefixes `Config.options.search.prefix.{app,action,clipboard,emojis,math,shellCommand,webSearch}`.
 `OverviewWidget.qml`/`OverviewWindow.qml` draw workspace thumbnails (`overview.{enable,rows,columns,scale,orderBottomUp,orderRightLeft,centerIcons}`),
-hidden while search text is non-empty.
-- Super tap: `searchToggleRelease` fires on release; any other Super+key combo should call
-  `searchToggleReleaseInterrupt` (sets `superReleaseMightTrigger = false`) so the release doesn't open search.
+hidden while search text is non-empty. The Loader itself is hidden, so the grid doesn't enlarge the input mask
+and clicking outside still closes the search.
+- Super tap: a Hyprland `release = true` bind calls IPC `search toggle` (`keybinds.lua:12`); Hyprland skips it
+  when another Super shortcut was used. The `searchToggleRelease`/`searchToggleReleaseInterrupt` shortcuts
+  (`superReleaseMightTrigger`) still exist for custom binds, but no default bind uses them.
 - `toggleClipboard()`/`toggleEmojis()` prefill the search with the clipboard/emoji prefix
   (`dontAutoCancelSearch`).
 
@@ -309,6 +311,9 @@ RecordWithSound} and `SelectionMode` {RectCorners, Circle} (circle for search if
 `search.imageSearch.useCircleSelection`). Takes a temp screenshot (`TempScreenshotProcess`),
 optionally detects window/layer/content regions (`regionSelector.targetRegions.*`), records via
 `Directories.recordScriptPath`; snips saved to `screenSnip.savePath` (empty = clipboard only).
+Search: when `search.imageSearch.imageSearchEngineBaseUrl` contains `lens.google.com`, the crop goes to
+`scripts/images/lens-search.sh` and the browser uploads it. Other engines still use the `uguu.se` upload,
+which is dead.
 `record()` while open closes then reopens → used to stop recording. Helpers: `CursorGuide`,
 `OptionsToolbar`, `TargetRegion`, `RectCornersSelectionDetails`, `CircleSelectionDetails`, `RegionFunctions`.
 
