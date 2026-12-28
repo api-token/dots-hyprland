@@ -71,7 +71,7 @@ This checkout is a fork: `origin` = `api-token/dots-hyprland`, upstream = `end-4
 - **Family-specific shortcuts:** many GlobalShortcut names are only implemented by the ii family, so under waffle they do nothing. Waffle does reuse five ii modules (cheatsheet, OSK, overlay, screen translator, wallpaper selector). Switching families: `Ctrl+Super+P`. `modules/waffle/README.md` says Super+Alt+W, which is stale.
 - **Suspected bug (notifications):** `Config.qml` declares `notifications.monitor.*`, but the notification popup and the settings page use `notifications.forceMonitor.*`, so the setting probably isn't saved.
 - **Unverified (`TEST_ALIVE`):** keybind fallbacks use `qs ipc call TEST_ALIVE || <fallback>`, but no `TEST_ALIVE` target exists in the repo. Whether the fallback is suppressed depends on how `qs` exits.
-- **Unverified (duplicate `search` target):** in waffle, both `WaffleTaskView.qml` and `WaffleStartMenu.qml` declare the `search` IPC target.
+- **Duplicate `search` target (waffle):** both `WaffleTaskView.qml` and `WaffleStartMenu.qml` declare the `search` IPC target, and Quickshell ignores the second one registered. In testing Task View won, so a Super tap (`search toggle`) opens Task View instead of the Start menu under waffle.
 - **Stale translation-tool paths:** `translations/tools/` docs and defaults point to `.config/quickshell/translations`. Only `manage-translations.sh` resolves paths correctly.
 - **No config migration:** nothing migrates renamed or removed `Config.options` keys.
 - **Installer:** the legacy (default) install replaces the whole Quickshell config dir, and the experimental YAML install doesn't record files for uninstall. The legacy install also never copies `hypr/hyprlock/` (Hyprlock fallback helper scripts).
