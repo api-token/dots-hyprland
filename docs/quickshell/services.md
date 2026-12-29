@@ -134,7 +134,7 @@ When changing notifications, inspect both common notification widgets and family
 
 `S/HyprlandData.qml:79` queries clients, monitors, layers, workspaces and activeworkspace at initialization. Most raw Hyprland events rerun all queries; `openlayer,closelayer,screencast` are explicitly ignored (`:87`). Thus the presence of an event stream does not mean layer state is refreshed on every layer change. Parsed windows are indexed by `0x...` address, workspaces by ID; workspace lists exclude IDs outside 1–100 (`:139`).
 
-Helpers join native Wayland toplevels to Hyprland JSON using `0x${toplevel.HyprlandToplevel.address}`. Preserve this address representation in overview/workspace/region-selector changes. `clientForToplevel`, `toplevelsForWorkspace`, `hyprlandClientsForWorkspace` and `biggestWindowForWorkspace` avoid repeating joins.
+Helpers join native Wayland toplevels to Hyprland JSON using `0x${toplevel.HyprlandToplevel.address}`. Preserve this address representation in overview/workspace/region-selector changes. `clientForToplevel`, `toplevelsForWorkspace`, `hyprlandClientsForWorkspace` and `biggestWindowForWorkspace` avoid repeating joins. `biggestWindowForWorkspace` (bar workspace icons, active-window title) skips pinned windows, since they follow the active workspace.
 
 ### Cheatsheet
 
